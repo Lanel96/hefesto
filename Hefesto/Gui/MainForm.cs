@@ -1,400 +1,663 @@
 using Hefesto.Core;
+using Hefesto.Gui.Design;
+using System.Drawing.Drawing2D;
 
 namespace Hefesto.Gui;
 
-public class MainForm : Form
+/// <summary>
+/// Ventana principal con AppShellLayout moderno:
+/// sidebar de navegación + header de página + contenido.
+/// Proporciones consistentes (sin tabs horizontales anchos).
+/// </summary>
+public class MainForm : ModernForm
 {
-    TabControl tabs = new() { Dock = DockStyle.Fill };
-    // Ordenes
-    DataGridView dgvOrdenes = new() { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect };
-    TextBox txtFiltroOrden = new() { PlaceholderText = "Buscar por placa o estado..." };
-    // Vehiculos
-    DataGridView dgvVeh = new() { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect };
-    TextBox txtFiltroVeh = new() { PlaceholderText = "Buscar placa, marca, cliente..." };
-    // Servicios
-    DataGridView dgvServ = new() { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect };
-    TextBox txtFiltroServ = new() { PlaceholderText = "Buscar código o nombre..." };
-    // Inventario
-    DataGridView dgvInv = new() { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect };
-    TextBox txtFiltroInv = new() { PlaceholderText = "Buscar por código o nombre..." };
-    // Bitacora
-    DataGridView dgvBit = new() { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect };
-    TextBox txtFiltroBit = new() { PlaceholderText = "Buscar repuesto por código/nombre..." };
-    // Config
-    DataGridView dgvUsers = new() { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect };
-    Label lblRuta = new();
+    // ===== SHELL =====
+    readonly AppShellLayout _shell = new();
 
-    void ConfigureGrid(DataGridView dgv)
-    {
-        dgv.EnableHeadersVisualStyles = false;
-        dgv.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(30, 60, 110);
-        dgv.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
-        dgv.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8, FontStyle.Bold);
-        dgv.ColumnHeadersHeight = 32;
-        dgv.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
-        dgv.RowHeadersVisible = false;
-        dgv.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        dgv.ReadOnly = true;
-        dgv.AllowUserToAddRows = false;
-        dgv.AllowUserToResizeRows = false;
-        dgv.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        dgv.BackgroundColor = Color.White;
-        dgv.BorderStyle = BorderStyle.FixedSingle;
-        dgv.GridColor = Color.FromArgb(220, 220, 220);
-        dgv.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 248, 248);
-        dgv.DefaultCellStyle.Font = new Font("Segoe UI", 8.5F);
-        dgv.DefaultCellStyle.Padding = new Padding(2);
-    }
+    // ===== GRIDS (contenido de cada página) =====
+    readonly ModernDataGridView _dgvOrdenes = new();
+    readonly ModernDataGridView _dgvVeh = new();
+    readonly ModernDataGridView _dgvServ = new();
+    readonly ModernDataGridView _dgvInv = new();
+    readonly ModernDataGridView _dgvBit = new();
+    readonly ModernDataGridView _dgvUsers = new();
+
+    // ===== FILTROS (viven en el header de cada página) =====
+    readonly ModernTextBox _txtFiltroOrden = new() { Placeholder = "Buscar por placa o estado...", Label = "Filtro" };
+    readonly ModernTextBox _txtFiltroVeh = new() { Placeholder = "Buscar placa, marca, cliente...", Label = "Filtro" };
+    readonly ModernTextBox _txtFiltroServ = new() { Placeholder = "Buscar código o nombre...", Label = "Filtro" };
+    readonly ModernTextBox _txtFiltroInv = new() { Placeholder = "Buscar código o nombre...", Label = "Filtro" };
+    readonly ModernTextBox _txtFiltroBit = new() { Placeholder = "Buscar repuesto...", Label = "Filtro" };
+
+    readonly Label _lblRuta = new() { AutoSize = true, Font = Theme.BodyS };
+
+    // ===== BOTÓN TEMA (en title bar) =====
+    readonly ModernButton _btnThemeToggle = new() { Text = "🌙", Variant = ButtonVariant.Ghost, Size = new Size(44, 44), ToolTipText = "Cambiar tema (Ctrl+T)" };
+
+    // Constantes de proporción
+    const int FilterWidth = 260;
+    const int ButtonWidth = 140;
+    const int ButtonHeight = 40;
 
     public MainForm()
     {
         Text = "Hefesto - Sistema Taller Mecánico";
-        WindowState = FormWindowState.Maximized;
-        MinimumSize = new Size(1200, 700);
+        // Ventana dimensionada (no maximizada) para proporción correcta;
+        // si la pantalla es pequeña, se ajusta al área de trabajo disponible.
+        var screen = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1400, 900);
+        int w = Math.Min(1400, (int)(screen.Width * 0.92));
+        int h = Math.Min(900, (int)(screen.Height * 0.92));
+        ClientSize = new Size(w, h);
+        MinimumSize = new Size(1024, 640);
+        StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
-        BackColor = Color.White;
-        Font = new Font("Segoe UI", 9);
+        Font = Theme.BodyM;
+        UseCustomTitleBar = true;
+        EnableRoundedCorners = true;
+        EnableMicaBackdrop = true;
+        Padding = new Padding(0);
 
-        // Header fijo 78px - usa TableLayoutPanel interno para layout responsivo
-        var header = new Panel { Height = 78, Dock = DockStyle.Top, BackColor = Color.FromArgb(30, 60, 110), Padding = new Padding(16, 8, 16, 8) };
-        var hl = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, BackColor = Color.Transparent };
-        hl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        hl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
-        hl.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+        KeyPreview = true;
+        KeyDown += (s, e) => { if (e.Control && e.KeyCode == Keys.T) { e.Handled = true; ToggleTheme(); } };
 
-        var left = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Color.Transparent, Margin = new Padding(0) };
-        left.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
-        left.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
-        left.Controls.Add(new Label { Text = "⚙ HEFESTO", Font = new Font("Segoe UI", 16, FontStyle.Bold), ForeColor = Color.White, Dock = DockStyle.Bottom, AutoSize = true }, 0, 0);
-        left.Controls.Add(new Label { Text = "Gestión de Órdenes  •  Vehículos  •  Servicios  •  Garantías", Font = new Font("Segoe UI", 8), ForeColor = Color.FromArgb(180, 200, 255), Dock = DockStyle.Top, AutoSize = true }, 0, 1);
-        hl.Controls.Add(left, 0, 0);
+        BuildShell();
+        ConfigureGrids();
+        CustomizeTitleBar();
 
-        var center = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
-        var lblVer = new Label { Text = $"v{Updater.CurrentVersion}", Font = new Font("Segoe UI", 7, FontStyle.Bold), ForeColor = Color.FromArgb(255, 230, 100), AutoSize = true, Location = new Point(0, 10) };
-        center.Controls.Add(lblVer);
-        hl.Controls.Add(center, 1, 0);
-
-        var btnUpdate = new Button { Text = "🔄 Actualizar", Size = new Size(115, 28), BackColor = Color.FromArgb(255, 193, 7), ForeColor = Color.Black, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 8, FontStyle.Bold), Cursor = Cursors.Hand, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-        btnUpdate.FlatAppearance.BorderSize = 0;
-        btnUpdate.Click += async (s, e) => await CheckUpdatesAsync(false);
-        hl.Controls.Add(btnUpdate, 2, 0);
-
-        header.Controls.Add(hl);
-
-        tabs.ItemSize = new Size(185, 38);
-        tabs.SizeMode = TabSizeMode.Fixed;
-        tabs.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-        tabs.DrawMode = TabDrawMode.Normal;
-        tabs.Padding = new Point(12, 4);
-        tabs.TabPages.Add(MakeOrdenesTab());
-        tabs.TabPages.Add(MakeVehiculosTab());
-        tabs.TabPages.Add(MakeServiciosTab());
-        tabs.TabPages.Add(MakeInventarioTab());
-        tabs.TabPages.Add(MakeBitacoraTab());
-        tabs.TabPages.Add(MakeUsersTab());
-        tabs.TabPages.Add(MakeConfigTab());
-
-        // Estilo profesional senior para todas las grillas
-        ConfigureGrid(dgvOrdenes); ConfigureGrid(dgvVeh); ConfigureGrid(dgvServ); ConfigureGrid(dgvInv); ConfigureGrid(dgvBit); ConfigureGrid(dgvUsers);
-
-        var container = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 8, 8, 8) };
-        tabs.Dock = DockStyle.Fill;
-        container.Controls.Add(tabs);
-
-        // Layout sin solape: header 78px fijo + tabs
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Padding = new Padding(0), Margin = new Padding(0) };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 78));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.Controls.Add(header, 0, 0);
-        layout.Controls.Add(container, 0, 1);
-        Controls.Add(layout);
-
-        tabs.SelectedIndexChanged += (s, e) =>
+        Shown += async (s, e) =>
         {
-            if (tabs.SelectedIndex == 0) SafeLoad(LoadOrdenes, "Órdenes");
-            if (tabs.SelectedIndex == 1) SafeLoad(LoadVehiculos, "Vehículos");
-            if (tabs.SelectedIndex == 2) SafeLoad(LoadServicios, "Servicios");
-            if (tabs.SelectedIndex == 3) SafeLoad(LoadInventario, "Inventario");
-            if (tabs.SelectedIndex == 4) SafeLoad(LoadBitacora, "Bitácora");
-            if (tabs.SelectedIndex == 5) SafeLoad(LoadUsuarios, "Usuarios");
+            SafeLoad(LoadOrdenes, "Órdenes");
+            SafeLoad(LoadVehiculos, "Vehículos");
+            SafeLoad(LoadServicios, "Servicios");
+            SafeLoad(LoadInventario, "Inventario");
+            SafeLoad(LoadBitacora, "Bitácora");
+            SafeLoad(LoadUsuarios, "Usuarios");
+            await CheckUpdatesAsync(true);
         };
-        Shown += async (s, e) => await CheckUpdatesAsync(true);
     }
 
-    protected override void OnLoad(EventArgs e)
+    // ===== CONSTRUCCIÓN DEL SHELL =====
+    private void BuildShell()
     {
-        base.OnLoad(e);
-        SafeLoad(LoadOrdenes, "Órdenes");
-        SafeLoad(LoadVehiculos, "Vehículos");
-        SafeLoad(LoadServicios, "Servicios");
-        SafeLoad(LoadInventario, "Inventario");
-        SafeLoad(LoadBitacora, "Bitácora");
-        SafeLoad(LoadUsuarios, "Usuarios");
+        _shell.Dock = DockStyle.Fill;
+        _shell.AddNavItem("Órdenes", "📋", CreateOrdenesPage());
+        _shell.AddNavItem("Vehículos", "🚗", CreateVehiculosPage());
+        _shell.AddNavItem("Servicios", "🔧", CreateServiciosPage());
+        _shell.AddNavItem("Inventario", "📦", CreateInventarioPage());
+        _shell.AddNavItem("Bitácora", "📜", CreateBitacoraPage());
+        _shell.AddNavItem("Usuarios", "👥", CreateUsuariosPage());
+        _shell.AddNavItem("Configuración", "⚙", CreateConfigPage());
+
+        // Subtítulos descriptivos
+        _shell.SetSubtitle(0, "Gestión de órdenes de trabajo");
+        _shell.SetSubtitle(1, "Vehículos registrados en el taller");
+        _shell.SetSubtitle(2, "Catálogo de servicios ofrecidos");
+        _shell.SetSubtitle(3, "Control de repuestos y existencias");
+        _shell.SetSubtitle(4, "Historial de garantías");
+        _shell.SetSubtitle(5, "Usuarios y roles del sistema");
+        _shell.SetSubtitle(6, "Base de datos y actualizaciones");
+
+        // Acciones por página (header)
+        _shell.SetHeaderActions(0,
+            _txtFiltroOrden,
+            ActionButton("Nueva Orden", ButtonVariant.Success, () => { using var f = new OrdenForm(); if (f.ShowDialog() == DialogResult.OK) LoadOrdenes(); }),
+            ActionButton("Ver Detalle", ButtonVariant.Primary, VerDetalle),
+            ActionButton("Estado", ButtonVariant.Warning, CambiarEstado),
+            ActionButton("Eliminar", ButtonVariant.Danger, EliminarOrden));
+
+        _shell.SetHeaderActions(1,
+            _txtFiltroVeh,
+            ActionButton("Nuevo", ButtonVariant.Success, () => { using var f = new VehiculoForm(null); if (f.ShowDialog() == DialogResult.OK) LoadVehiculos(); }),
+            ActionButton("Editar", ButtonVariant.Primary, () => { if (_dgvVeh.CurrentRow == null) { ShowInfo("Seleccione un vehículo para editar"); return; } EditarVehiculo(); }),
+            ActionButton("Eliminar", ButtonVariant.Danger, () => EliminarSelected(_dgvVeh, "Placa", "vehículo", Repos.DeleteVehiculo, LoadVehiculos)));
+
+        _shell.SetHeaderActions(2,
+            _txtFiltroServ,
+            ActionButton("Nuevo", ButtonVariant.Success, () => { using var f = new ServicioForm(null); if (f.ShowDialog() == DialogResult.OK) LoadServicios(); }),
+            ActionButton("Editar", ButtonVariant.Primary, () => { if (_dgvServ.CurrentRow == null) { ShowInfo("Seleccione un servicio para editar"); return; } EditarServicio(); }),
+            ActionButton("Eliminar", ButtonVariant.Danger, () => EliminarSelected(_dgvServ, "Id", "servicio", id => Repos.DeleteServicio(Convert.ToInt32(id)), LoadServicios)));
+
+        _shell.SetHeaderActions(3,
+            _txtFiltroInv,
+            ActionButton("Nuevo", ButtonVariant.Success, () => { using var f = new InventarioForm(null); if (f.ShowDialog() == DialogResult.OK) LoadInventario(); }),
+            ActionButton("Editar", ButtonVariant.Primary, () => { if (_dgvInv.CurrentRow == null) { ShowInfo("Seleccione un artículo para editar"); return; } EditarInventario(); }),
+            ActionButton("Eliminar", ButtonVariant.Danger, () => EliminarSelected(_dgvInv, "Id", "artículo", id => Repos.DeleteInventario(Convert.ToInt32(id)), LoadInventario)));
+
+        _shell.SetHeaderActions(4,
+            _txtFiltroBit,
+            ActionButton("Actualizar", ButtonVariant.Primary, () => LoadBitacora()));
+
+        _shell.SetHeaderActions(5,
+            ActionButton("Nuevo Usuario", ButtonVariant.Success, AgregarUsuario),
+            ActionButton("Editar", ButtonVariant.Primary, () =>
+            {
+                if (_dgvUsers.CurrentRow == null) return;
+                int id = Convert.ToInt32(_dgvUsers.CurrentRow.Cells["Id"].Value);
+                var u = Repos.GetUsuarios().FirstOrDefault(x => x.Id == id);
+                if (u != null) { using var f = new UsuarioForm(u.Username, u.Rol); if (f.ShowDialog() == DialogResult.OK) LoadUsuarios(); }
+            }),
+            ActionButton("Eliminar", ButtonVariant.Danger, () =>
+            {
+                if (_dgvUsers.CurrentRow == null) return;
+                int id = Convert.ToInt32(_dgvUsers.CurrentRow.Cells["Id"].Value);
+                if (Confirm($"¿Eliminar usuario #{id}?")) { Repos.DeleteUsuario(id); LoadUsuarios(); }
+            }));
+
+        // Filtros
+        _txtFiltroOrden.TextChanged += (s, e) => LoadOrdenes();
+        _txtFiltroVeh.TextChanged += (s, e) => LoadVehiculos();
+        _txtFiltroServ.TextChanged += (s, e) => LoadServicios();
+        _txtFiltroInv.TextChanged += (s, e) => LoadInventario();
+        _txtFiltroBit.TextChanged += (s, e) => LoadBitacora();
+
+        // Navegación
+        _shell.NavigationChanged += (s, idx) =>
+        {
+            switch (idx)
+            {
+                case 0: SafeLoad(LoadOrdenes, "Órdenes"); break;
+                case 1: SafeLoad(LoadVehiculos, "Vehículos"); break;
+                case 2: SafeLoad(LoadServicios, "Servicios"); break;
+                case 3: SafeLoad(LoadInventario, "Inventario"); break;
+                case 4: SafeLoad(LoadBitacora, "Bitácora"); break;
+                case 5: SafeLoad(LoadUsuarios, "Usuarios"); break;
+            }
+        };
+
+        Controls.Add(_shell);
     }
 
-    TabPage MakeOrdenesTab()
+    // ===== PÁGINAS (cada una = card con grid) =====
+    private Control CreateOrdenesPage()
     {
-        var p = new TabPage("  📋 ÓRDENES  ");
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(5), BackColor = Color.FromArgb(248,248,248) };
-        txtFiltroOrden.Size = new Size(260, 30); txtFiltroOrden.Margin = new Padding(0, 5, 8, 5);
-        txtFiltroOrden.TextChanged += (s, e) => LoadOrdenes();
-        var btnNueva = MakeBtn("➕ Nueva Orden", Color.FromArgb(0, 150, 80), () => { using var f = new OrdenForm(); if (f.ShowDialog() == DialogResult.OK) LoadOrdenes(); });
-        btnNueva.Size = new Size(145, 32); btnNueva.Margin = new Padding(2, 4, 2, 4);
-        var btnVer = MakeBtn("👁 Ver Detalle", Color.FromArgb(30, 60, 110), VerDetalle); btnVer.Margin = new Padding(2, 4, 2, 4);
-        var btnEstado = MakeBtn("🔄 Cambiar Estado", Color.FromArgb(200, 120, 0), CambiarEstado); btnEstado.Margin = new Padding(2, 4, 2, 4);
-        var btnDel = MakeBtn("🗑 Eliminar", Color.FromArgb(180, 40, 40), EliminarOrden); btnDel.Margin = new Padding(2, 4, 2, 4);
-        top.Controls.AddRange(new Control[] { txtFiltroOrden, btnNueva, btnVer, btnEstado, btnDel });
-        p.Controls.Add(dgvOrdenes); p.Controls.Add(top);
-        dgvOrdenes.Dock = DockStyle.Fill;
-        dgvOrdenes.DoubleClick += (s, e) => VerDetalle();
-        return p;
+        var grid = WrapInCard(_dgvOrdenes, "Historial de órdenes", "Todas las órdenes registradas");
+        _dgvOrdenes.DoubleClick += (s, e) => VerDetalle();
+        return grid;
     }
 
-    TabPage MakeVehiculosTab()
+    private Control CreateVehiculosPage()
     {
-        var p = new TabPage("  🚗 VEHÍCULOS  ");
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(5), BackColor = Color.FromArgb(248,248,248) };
-        txtFiltroVeh.Size = new Size(260, 30); txtFiltroVeh.Margin = new Padding(0, 5, 8, 5);
-        txtFiltroVeh.TextChanged += (s, e) => LoadVehiculos();
-        var btnNuevo = MakeBtn("➕ Nuevo", Color.FromArgb(0, 150, 80), () => { using var f = new VehiculoForm(null); if (f.ShowDialog() == DialogResult.OK) LoadVehiculos(); }); btnNuevo.Size = new Size(115, 32); btnNuevo.Margin = new Padding(2, 4, 2, 4);
-        var btnEditar = MakeBtn("✏ Editar", Color.FromArgb(30, 60, 110), () => { if (dgvVeh.CurrentRow == null) { MessageBox.Show("Seleccione un vehículo para editar", "Editar", MessageBoxButtons.OK, MessageBoxIcon.Information); return; } EditarVehiculo(); }); btnEditar.Size = new Size(110, 32); btnEditar.Margin = new Padding(2, 4, 2, 4);
-        var btnDel = MakeBtn("🗑 Eliminar", Color.FromArgb(180, 40, 40), () => { if (dgvVeh.CurrentRow == null) return; var placa = dgvVeh.CurrentRow.Cells["Placa"].Value!.ToString()!; if (MessageBox.Show($"¿Eliminar {placa}?", "Confirmar", MessageBoxButtons.YesNo) == DialogResult.Yes) { try { Repos.DeleteVehiculo(placa); LoadVehiculos(); } catch (Exception ex) { MessageBox.Show(ex.Message); } } }); btnDel.Size = new Size(115, 32); btnDel.Margin = new Padding(2, 4, 2, 4);
-        top.Controls.AddRange(new Control[] { txtFiltroVeh, btnNuevo, btnEditar, btnDel });
-        p.Controls.Add(dgvVeh); p.Controls.Add(top);
-        dgvVeh.DoubleClick += (s, e) => EditarVehiculo();
-        return p;
+        var grid = WrapInCard(_dgvVeh, "Flota registrada", "Vehículos de clientes del taller");
+        _dgvVeh.DoubleClick += (s, e) => EditarVehiculo();
+        return grid;
     }
 
-    TabPage MakeServiciosTab()
+    private Control CreateServiciosPage()
     {
-        var p = new TabPage("  🔧 CATÁLOGO SERVICIOS  ");
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(5), BackColor = Color.FromArgb(248,248,248) };
-        txtFiltroServ.Size = new Size(240, 32); txtFiltroServ.Margin = new Padding(0, 6, 8, 6);
-        txtFiltroServ.TextChanged += (s, e) => LoadServicios();
-        var btnNuevo = MakeBtn("➕ Nuevo", Color.FromArgb(0, 150, 80), () => { using var f = new ServicioForm(null); if (f.ShowDialog() == DialogResult.OK) LoadServicios(); }); btnNuevo.Size = new Size(115, 34); btnNuevo.Margin = new Padding(2, 4, 2, 4);
-        var btnEditar = MakeBtn("✏ Editar", Color.FromArgb(30, 60, 110), () => { if (dgvServ.CurrentRow == null) { MessageBox.Show("Seleccione un servicio para editar", "Editar", MessageBoxButtons.OK, MessageBoxIcon.Information); return; } EditarServicio(); }); btnEditar.Size = new Size(110, 34); btnEditar.Margin = new Padding(2, 4, 2, 4);
-        var btnDel = MakeBtn("🗑 Eliminar", Color.FromArgb(180, 40, 40), () => { if (dgvServ.CurrentRow == null) return; var id = Convert.ToInt32(dgvServ.CurrentRow.Cells["Id"].Value); if (MessageBox.Show("¿Eliminar servicio?", "Confirmar", MessageBoxButtons.YesNo) == DialogResult.Yes) { Repos.DeleteServicio(id); LoadServicios(); } }); btnDel.Size = new Size(115, 34); btnDel.Margin = new Padding(2, 4, 2, 4);
-        var lblInfo = new Label { Text = "Catálogo vacío: crea tus servicios", ForeColor = Color.Gray, Font = new Font("Segoe UI", 7, FontStyle.Italic), AutoSize = true, Margin = new Padding(10, 12, 0, 0) };
-        top.Controls.AddRange(new Control[] { txtFiltroServ, btnNuevo, btnEditar, btnDel, lblInfo });
-        p.Controls.Add(dgvServ); p.Controls.Add(top);
-        dgvServ.DoubleClick += (s, e) => EditarServicio();
-        return p;
+        var grid = WrapInCard(_dgvServ, "Servicios disponibles", "Catálogo con precios y duración");
+        _dgvServ.DoubleClick += (s, e) => EditarServicio();
+        return grid;
     }
 
-    TabPage MakeInventarioTab()
+    private Control CreateInventarioPage()
     {
-        var p = new TabPage("  📦 INVENTARIO  ");
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(5), BackColor = Color.FromArgb(248,248,248) };
-        txtFiltroInv.Size = new Size(260, 32); txtFiltroInv.Margin = new Padding(0, 6, 8, 6);
-        txtFiltroInv.TextChanged += (s, e) => LoadInventario();
-        var btnNuevo = MakeBtn("➕ Nuevo", Color.FromArgb(0, 150, 80), () => { using var f = new InventarioForm(null); if (f.ShowDialog() == DialogResult.OK) LoadInventario(); }); btnNuevo.Size = new Size(115, 34); btnNuevo.Margin = new Padding(2, 4, 2, 4);
-        var btnEditar = MakeBtn("✏ Editar", Color.FromArgb(30, 60, 110), () => { if (dgvInv.CurrentRow == null) { MessageBox.Show("Seleccione un artículo para editar", "Editar", MessageBoxButtons.OK, MessageBoxIcon.Information); return; } EditarInventario(); }); btnEditar.Size = new Size(110, 34); btnEditar.Margin = new Padding(2, 4, 2, 4);
-        var btnDel = MakeBtn("🗑 Eliminar", Color.FromArgb(180, 40, 40), () => { if (dgvInv.CurrentRow == null) return; var id = Convert.ToInt32(dgvInv.CurrentRow.Cells["Id"].Value); if (MessageBox.Show("¿Eliminar artículo?", "Confirmar", MessageBoxButtons.YesNo) == DialogResult.Yes) { Repos.DeleteInventario(id); LoadInventario(); } }); btnDel.Size = new Size(115, 34); btnDel.Margin = new Padding(2, 4, 2, 4);
-        var lblInfo = new Label { Text = "Código | Nombre | Existencia | Precio", ForeColor = Color.Gray, Font = new Font("Segoe UI", 7, FontStyle.Italic), AutoSize = true, Margin = new Padding(10, 12, 0, 0) };
-        top.Controls.AddRange(new Control[] { txtFiltroInv, btnNuevo, btnEditar, btnDel, lblInfo });
-        p.Controls.Add(dgvInv); p.Controls.Add(top);
-        dgvInv.DoubleClick += (s, e) => EditarInventario();
-        return p;
+        var grid = WrapInCard(_dgvInv, "Existencias", "Repuestos en almacén");
+        _dgvInv.DoubleClick += (s, e) => EditarInventario();
+        return grid;
     }
 
-    TabPage MakeBitacoraTab()
+    private Control CreateBitacoraPage()
     {
-        var p = new TabPage("  📜 BITÁCORA / GARANTÍAS  ");
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(5), BackColor = Color.FromArgb(248,248,248) };
-        txtFiltroBit.Size = new Size(260, 32); txtFiltroBit.Margin = new Padding(0, 6, 8, 6);
-        txtFiltroBit.TextChanged += (s, e) => LoadBitacora();
-        var btnRefresh = MakeBtn("🔄 Actualizar", Color.FromArgb(30, 60, 110), () => LoadBitacora()); btnRefresh.Size = new Size(145, 34); btnRefresh.Margin = new Padding(2, 4, 2, 4);
-        var legend = new Label { Text = "Verde = EN GARANTÍA  |  Rojo = VENCIDA", ForeColor = Color.Gray, Font = new Font("Segoe UI", 8, FontStyle.Italic), AutoSize = true, Margin = new Padding(10, 12, 0, 0) };
-        top.Controls.AddRange(new Control[] { txtFiltroBit, btnRefresh, legend });
-        p.Controls.Add(dgvBit); p.Controls.Add(top);
-        return p;
+        var grid = WrapInCard(_dgvBit, "Garantías activas y vencidas", "Verde = activa  •  Rojo = vencida");
+        return grid;
     }
 
-    TabPage MakeUsersTab()
+    private Control CreateUsuariosPage()
     {
-        var p = new TabPage("  👥 USUARIOS  ");
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(8), BackColor = Color.FromArgb(248,248,248) };
-        var lblInfo = new Label { Text = "Módulo personalizado: crea usuarios del taller (Admin/Mecánico/Cajero)", ForeColor = Color.Gray, Font = new Font("Segoe UI", 8, FontStyle.Italic), AutoSize = true, Margin = new Padding(0, 8, 12, 0) };
-        var btnAddU = MakeBtn("➕ Nuevo Usuario", Color.FromArgb(0, 150, 80), AgregarUsuario); btnAddU.Margin = new Padding(4);
-        var btnDelU = MakeBtn("🗑 Eliminar", Color.FromArgb(180, 40, 40), () => { if (dgvUsers.CurrentRow == null) return; var id = Convert.ToInt32(dgvUsers.CurrentRow.Cells["Id"].Value); if (MessageBox.Show("¿Eliminar usuario?", "Confirmar", MessageBoxButtons.YesNo) == DialogResult.Yes) { Repos.DeleteUsuario(id); LoadUsuarios(); } }); btnDelU.Margin = new Padding(4);
-        var btnEditU = MakeBtn("✏ Editar", Color.FromArgb(30, 60, 110), () => { if (dgvUsers.CurrentRow == null) return; var id = Convert.ToInt32(dgvUsers.CurrentRow.Cells["Id"].Value); var u = Repos.GetUsuarios().FirstOrDefault(x=>x.Id==id); if(u!=null){ using var f=new UsuarioForm(u.Username, u.Rol); if(f.ShowDialog()==DialogResult.OK) LoadUsuarios(); } }); btnEditU.Margin = new Padding(4);
-        top.Controls.AddRange(new Control[] { btnAddU, btnDelU, btnEditU, lblInfo });
-        p.Controls.Add(dgvUsers); p.Controls.Add(top);
-        dgvUsers.Dock = DockStyle.Fill;
-        return p;
+        var grid = WrapInCard(_dgvUsers, "Cuentas del sistema", "Administradores, mecánicos y cajeros");
+        return grid;
     }
 
-    TabPage MakeConfigTab()
+    private Control CreateConfigPage()
     {
-        var p = new TabPage("  ⚙ CONFIGURACIÓN  ");
-        var top = new Panel { Dock = DockStyle.Top, Height = 90, BackColor = Color.FromArgb(245, 245, 245), Padding = new Padding(10) };
-        lblRuta.Text = "Base actual: " + Db.DbPath;
-        lblRuta.AutoSize = false; lblRuta.Size = new Size(700, 20); lblRuta.Location = new Point(10, 10); lblRuta.Font = new Font("Segoe UI", 8, FontStyle.Bold);
-        var btnCambiar = MakeBtn("📁 Cambiar / Respaldar DB", Color.FromArgb(30, 60, 110), new Point(10, 35), CambiarDb);
-        var lblVer2 = new Label { Text = $"Versión: v{Updater.CurrentVersion}  |  Repo: {Updater.Repo}  |  SQLite embebido", AutoSize = true, Location = new Point(10, 70), Font = new Font("Segoe UI", 7), ForeColor = Color.Gray };
-        top.Controls.AddRange(new Control[] { lblRuta, btnCambiar, lblVer2 });
-        var lblInfo2 = new Label { Text = "La base se guarda junto al exe (hefesto.db) y es portable. Usa 'Cambiar' para respaldar.", Dock = DockStyle.Top, Height = 30, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 5, 0, 0), ForeColor = Color.Gray, Font = new Font("Segoe UI", 8, FontStyle.Italic) };
-        p.Controls.Add(lblInfo2); p.Controls.Add(top);
-        return p;
+        var panel = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background, Padding = new Padding(Theme.Space6), AutoScroll = true };
+
+        var card = new StructuredCard
+        {
+            Dock = DockStyle.Top,
+            Title = "Base de Datos",
+            Subtitle = "Ubicación y respaldo del archivo hefesto.db"
+        };
+
+        _lblRuta.Text = $"Ubicación actual: {Db.DbPath}";
+        _lblRuta.Font = Theme.BodyM;
+        _lblRuta.ForeColor = Theme.TextSecondary;
+        _lblRuta.Dock = DockStyle.Top;
+        _lblRuta.Height = 24;
+        _lblRuta.AutoSize = false;
+
+        var btnBackup = ActionButton("Cambiar / Respaldar DB", ButtonVariant.Primary, CambiarDb);
+        btnBackup.Width = 240;
+
+        var versionLabel = new Label
+        {
+            Text = $"Versión: v{Updater.CurrentVersion}  |  Repo: {Updater.Repo}  |  SQLite embebido",
+            Font = Theme.CaptionS,
+            ForeColor = Theme.TextMuted,
+            Dock = DockStyle.Top,
+            Height = 24,
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+
+        var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, BackColor = Color.Transparent };
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        content.Controls.Add(_lblRuta, 0, 0);
+        content.Controls.Add(btnBackup, 1, 0);
+        content.Controls.Add(versionLabel, 0, 1);
+        content.SetColumnSpan(versionLabel, 2);
+
+        card.SetContent(content);
+        panel.Controls.Add(card);
+
+        // Card de tema
+        var themeCard = new StructuredCard
+        {
+            Dock = DockStyle.Top,
+            Title = "Apariencia",
+            Subtitle = "Personaliza la interfaz",
+            Margin = new Padding(0, Theme.Space4, 0, 0)
+        };
+        var btnTheme = ActionButton(Theme.IsDark ? "☀️ Modo claro" : "🌙 Modo oscuro", ButtonVariant.Secondary, ToggleTheme);
+        btnTheme.Width = 200;
+        var themeHint = new Label
+        {
+            Text = "Atajo: Ctrl + T",
+            Font = Theme.CaptionS,
+            ForeColor = Theme.TextMuted,
+            AutoSize = true,
+            Dock = DockStyle.Left,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(Theme.Space3, 0, 0, 0)
+        };
+        var themeRow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false, BackColor = Color.Transparent };
+        themeRow.Controls.Add(btnTheme); themeRow.Controls.Add(themeHint);
+        themeCard.SetContent(themeRow);
+        panel.Controls.Add(themeCard);
+
+        return panel;
     }
 
+    /// <summary>Envuelve un grid en una card con título.</summary>
+    private Control WrapInCard(ModernDataGridView grid, string title, string subtitle)
+    {
+        var page = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background, Padding = new Padding(Theme.Space6) };
+        var card = new StructuredCard
+        {
+            Dock = DockStyle.Fill,
+            Title = title,
+            Subtitle = subtitle
+        };
+        grid.Dock = DockStyle.Fill;
+        card.SetContent(grid);
+        page.Controls.Add(card);
+        return page;
+    }
+
+    // ===== BOTONES DE HEADER =====
+    private ModernButton ActionButton(string text, ButtonVariant variant, Action action)
+    {
+        var btn = new ModernButton
+        {
+            Text = text,
+            Variant = variant,
+            Size = new Size(ButtonWidth, ButtonHeight),
+            MinimumSize = new Size(90, 36),
+            Margin = new Padding(0, 0, Theme.Space2, 0),
+            Font = Theme.ButtonS
+        };
+        btn.Click += (s, e) => { try { action(); } catch (Exception ex) { ShowError($"Error: {ex.Message}"); } };
+        return btn;
+    }
+
+    private void CustomizeTitleBar()
+    {
+        // El título se aplica directamente si la barra ya existe
+        if (_titleLabel != null)
+        {
+            _titleLabel.Text = "  Hefesto  •  Taller Mecánico";
+            _titleLabel.Font = Theme.HeadingXS;
+        }
+
+        // Etiqueta de versión (a la izquierda de los botones de ventana)
+        var versionLabel = new Label
+        {
+            Text = $"v{Updater.CurrentVersion}",
+            Font = Theme.CaptionS,
+            ForeColor = Theme.TextMuted,
+            AutoSize = true,
+            Margin = new Padding(0, 0, Theme.Space2, 0),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+
+        _btnThemeToggle.Click += (s, e) => ToggleTheme();
+
+        // AddTitleBarControl encola si la barra aún no existe (se crea al crear el handle)
+        AddTitleBarControl(versionLabel, order: 1);
+        AddTitleBarControl(_btnThemeToggle, order: 0);
+
+        // El texto del título también debe aplicarse cuando la barra se cree después
+        TitleBarReady += (s, e) =>
+        {
+            if (_titleLabel != null)
+            {
+                _titleLabel.Text = "  Hefesto  •  Taller Mecánico";
+                _titleLabel.Font = Theme.HeadingXS;
+            }
+        };
+    }
+
+    private void ConfigureGrids()
+    {
+        var grids = new[] { _dgvOrdenes, _dgvVeh, _dgvServ, _dgvInv, _dgvBit, _dgvUsers };
+        foreach (var g in grids)
+        {
+            g.ShowRowHover = true;
+            g.ShowRowStripes = true;
+            g.RowHeight = 42;
+            g.HeaderHeight = 44;
+            g.EnableSmoothScroll = true;
+        }
+        // Los filtros con ancho proporcional
+        var filters = new[] { _txtFiltroOrden, _txtFiltroVeh, _txtFiltroServ, _txtFiltroInv, _txtFiltroBit };
+        foreach (var f in filters)
+        {
+            f.Width = FilterWidth;
+            f.Height = 40;
+            f.Margin = new Padding(0, 0, Theme.Space2, 0);
+        }
+    }
+
+    // ===== HELPERS UI =====
+    private void ShowInfo(string message) => MessageBox.Show(message, "Hefesto", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    private void ShowError(string message) => MessageBox.Show(message, "Hefesto - Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+    private bool Confirm(string message) => MessageBox.Show(message, "Confirmar", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+
+    private void EliminarSelected(ModernDataGridView grid, string idColumn, string entityName, Action<string> deleteAction, Action reloadAction)
+    {
+        if (grid.CurrentRow == null) return;
+        var id = grid.CurrentRow.Cells[idColumn].Value?.ToString();
+        if (id == null) return;
+        if (Confirm($"¿Eliminar {entityName} {id}?"))
+        {
+            try { deleteAction(id); reloadAction(); }
+            catch (Exception ex) { ShowError(ex.Message); }
+        }
+    }
+
+    // ===== CARGA DE DATOS =====
     void SafeLoad(Action act, string name)
     {
         try { act(); }
         catch (Exception ex)
         {
-            MessageBox.Show($"Error cargando {name}:\n{ex.Message}\n\n{ex.StackTrace}", "Hefesto - Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            ShowError($"Error cargando {name}:\n{ex.Message}");
             try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hefesto.log"), $"[{DateTime.Now}] SafeLoad {name} FAIL: {ex}{Environment.NewLine}"); } catch { }
         }
     }
 
-    Button MakeBtn(string text, Color bg, Point loc, Action act)
-    {
-        var b = new Button { Text = text, Location = loc, Size = new Size(120, 32), BackColor = bg, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 8, FontStyle.Bold) };
-        b.FlatAppearance.BorderSize = 0; b.Click += (s, e) => { try { act(); } catch (Exception ex) { MessageBox.Show($"Error: {ex.Message}\n\n{ex.StackTrace}"); } }; return b;
-    }
-    Button MakeBtn(string text, Color bg, Action act)
-    {
-        var b = new Button { Text = text, Size = new Size(120, 32), BackColor = bg, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 8, FontStyle.Bold) };
-        b.FlatAppearance.BorderSize = 0; b.Click += (s, e) => { try { act(); } catch (Exception ex) { MessageBox.Show($"Error: {ex.Message}\n\n{ex.StackTrace}"); } }; return b;
-    }
-
     void LoadOrdenes()
     {
-        var data = Repos.GetOrdenes(txtFiltroOrden.Text);
-        dgvOrdenes.DataSource = data.Select(o => new { o.Id, o.Placa, Fecha_Ingreso = o.FechaIngreso.ToString("dd/MM/yyyy HH:mm"), Fecha_Entrega = o.FechaEntrega?.ToString("dd/MM/yyyy") ?? "-", o.Estado, Total = o.Total.ToString("C"), o.Observaciones }).ToList();
-        // Ajuste de ancho diferido y seguro (handle debe existir)
-        if (dgvOrdenes.IsHandleCreated && dgvOrdenes.Columns["Id"] != null)
+        var data = Repos.GetOrdenes(_txtFiltroOrden.Text);
+        _dgvOrdenes.DataSource = data.Select(o => new
         {
-            try { dgvOrdenes.Columns["Id"]!.Width = 50; } catch { }
+            o.Id,
+            o.Placa,
+            Fecha_Ingreso = o.FechaIngreso.ToString("dd/MM/yyyy HH:mm"),
+            Fecha_Entrega = o.FechaEntrega?.ToString("dd/MM/yyyy") ?? "—",
+            o.Estado,
+            Total = o.Total.ToString("C"),
+            o.Observaciones
+        }).ToList();
+
+        if (_dgvOrdenes.IsHandleCreated)
+        {
+            try
+            {
+                _dgvOrdenes.SetColumnFillWeights(
+                    ("Id", 8, 50, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Placa", 15, 100, DataGridViewContentAlignment.MiddleLeft, null),
+                    ("Fecha_Ingreso", 18, 140, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Fecha_Entrega", 15, 110, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Estado", 14, 110, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Total", 12, 90, DataGridViewContentAlignment.MiddleRight, null),
+                    ("Observaciones", 18, 150, DataGridViewContentAlignment.MiddleLeft, null));
+
+                _dgvOrdenes.ApplyConditionalFormat("Estado", val =>
+                {
+                    var (back, fore) = ThemeExtensions.GetStateColors(val?.ToString() ?? "");
+                    return (back, fore);
+                });
+            }
+            catch { }
         }
     }
+
     void LoadVehiculos()
     {
-        dgvVeh.DataSource = Repos.GetVehiculos(txtFiltroVeh.Text).Select(v => new { v.Placa, v.Marca, v.Modelo, Año = v.Anio?.ToString() ?? "-", v.Cliente, v.Telefono }).ToList();
+        _dgvVeh.DataSource = Repos.GetVehiculos(_txtFiltroVeh.Text).Select(v => new
+        {
+            v.Placa,
+            v.Marca,
+            v.Modelo,
+            Año = v.Anio?.ToString() ?? "—",
+            v.Cliente,
+            v.Telefono
+        }).ToList();
+
+        if (_dgvVeh.IsHandleCreated)
+        {
+            try
+            {
+                _dgvVeh.SetColumnFillWeights(
+                    ("Placa", 15, 90, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Marca", 18, 100, DataGridViewContentAlignment.MiddleLeft, null),
+                    ("Modelo", 20, 120, DataGridViewContentAlignment.MiddleLeft, null),
+                    ("Año", 10, 60, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Cliente", 20, 140, DataGridViewContentAlignment.MiddleLeft, null),
+                    ("Telefono", 17, 110, DataGridViewContentAlignment.MiddleCenter, null));
+            }
+            catch { }
+        }
     }
+
     void LoadServicios()
     {
-        var data = Repos.GetServicios(txtFiltroServ.Text).Select(s => new { s.Id, s.Codigo, s.Nombre, s.Descripcion, Precio = s.Precio.ToString("C"), Duración = s.DuracionMin + " min" }).ToList();
-        dgvServ.DataSource = data;
-        if (dgvServ.IsHandleCreated)
+        var data = Repos.GetServicios(_txtFiltroServ.Text).Select(s => new
+        {
+            s.Id,
+            s.Codigo,
+            s.Nombre,
+            s.Descripcion,
+            Precio = s.Precio.ToString("C"),
+            Duración = s.DuracionMin + " min"
+        }).ToList();
+
+        _dgvServ.DataSource = data;
+
+        if (_dgvServ.IsHandleCreated)
         {
             try
             {
-                if (dgvServ.Columns["Id"] != null) { dgvServ.Columns["Id"]!.FillWeight = 8; dgvServ.Columns["Id"]!.MinimumWidth = 50; }
-                if (dgvServ.Columns["Codigo"] != null) { dgvServ.Columns["Codigo"]!.FillWeight = 15; dgvServ.Columns["Codigo"]!.MinimumWidth = 85; }
-                if (dgvServ.Columns["Nombre"] != null) { dgvServ.Columns["Nombre"]!.FillWeight = 25; dgvServ.Columns["Nombre"]!.MinimumWidth = 120; }
-                if (dgvServ.Columns["Descripcion"] != null) dgvServ.Columns["Descripcion"]!.FillWeight = 27;
-                if (dgvServ.Columns["Precio"] != null) { dgvServ.Columns["Precio"]!.FillWeight = 12; dgvServ.Columns["Precio"]!.MinimumWidth = 80; }
-                if (dgvServ.Columns["Duración"] != null) { dgvServ.Columns["Duración"]!.FillWeight = 13; dgvServ.Columns["Duración"]!.MinimumWidth = 85; dgvServ.Columns["Duración"]!.HeaderText = "Duración"; }
-            } catch { }
+                _dgvServ.SetColumnFillWeights(
+                    ("Id", 8, 50, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Codigo", 15, 85, DataGridViewContentAlignment.MiddleLeft, null),
+                    ("Nombre", 25, 120, DataGridViewContentAlignment.MiddleLeft, null),
+                    ("Descripcion", 27, 150, DataGridViewContentAlignment.MiddleLeft, null),
+                    ("Precio", 12, 80, DataGridViewContentAlignment.MiddleRight, null),
+                    ("Duración", 13, 85, DataGridViewContentAlignment.MiddleCenter, null));
+            }
+            catch { }
         }
-        // Empty state profesional
-        if (data.Count == 0 && string.IsNullOrWhiteSpace(txtFiltroServ.Text))
-        {
-            dgvServ.BackgroundColor = Color.FromArgb(255, 250, 230);
-        }
-        else dgvServ.BackgroundColor = Color.White;
+
+        _dgvServ.BackgroundColor = (data.Count == 0 && string.IsNullOrWhiteSpace(_txtFiltroServ.Text))
+            ? Theme.StateWarningBackground : Theme.GridRowBackground;
     }
+
     void LoadInventario()
     {
-        var data = Repos.GetInventario(txtFiltroInv.Text).Select(x => new { x.Id, x.Codigo, x.Nombre, x.Existencia, Precio = x.Precio.ToString("C") }).ToList();
-        dgvInv.DataSource = data;
-        if (dgvInv.IsHandleCreated)
+        var data = Repos.GetInventario(_txtFiltroInv.Text).Select(x => new
+        {
+            x.Id,
+            x.Codigo,
+            x.Nombre,
+            x.Existencia,
+            Precio = x.Precio.ToString("C")
+        }).ToList();
+
+        _dgvInv.DataSource = data;
+
+        if (_dgvInv.IsHandleCreated)
         {
             try
             {
-                if (dgvInv.Columns["Id"] != null) { dgvInv.Columns["Id"]!.FillWeight = 8; dgvInv.Columns["Id"]!.MinimumWidth = 50; }
-                if (dgvInv.Columns["Codigo"] != null) { dgvInv.Columns["Codigo"]!.FillWeight = 20; dgvInv.Columns["Codigo"]!.MinimumWidth = 90; }
-                if (dgvInv.Columns["Nombre"] != null) { dgvInv.Columns["Nombre"]!.FillWeight = 35; dgvInv.Columns["Nombre"]!.MinimumWidth = 140; }
-                if (dgvInv.Columns["Existencia"] != null) { dgvInv.Columns["Existencia"]!.FillWeight = 17; dgvInv.Columns["Existencia"]!.MinimumWidth = 85; }
-                if (dgvInv.Columns["Precio"] != null) { dgvInv.Columns["Precio"]!.FillWeight = 20; dgvInv.Columns["Precio"]!.MinimumWidth = 90; }
-            } catch { }
+                _dgvInv.SetColumnFillWeights(
+                    ("Id", 8, 50, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Codigo", 20, 90, DataGridViewContentAlignment.MiddleLeft, null),
+                    ("Nombre", 35, 140, DataGridViewContentAlignment.MiddleLeft, null),
+                    ("Existencia", 17, 85, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Precio", 20, 90, DataGridViewContentAlignment.MiddleRight, null));
+            }
+            catch { }
         }
-        if (data.Count == 0 && string.IsNullOrWhiteSpace(txtFiltroInv.Text)) dgvInv.BackgroundColor = Color.FromArgb(255, 250, 230);
-        else dgvInv.BackgroundColor = Color.White;
+
+        _dgvInv.BackgroundColor = (data.Count == 0 && string.IsNullOrWhiteSpace(_txtFiltroInv.Text))
+            ? Theme.StateWarningBackground : Theme.GridRowBackground;
     }
+
     void EditarInventario()
     {
-        if (dgvInv.CurrentRow == null) return;
-        int id = Convert.ToInt32(dgvInv.CurrentRow.Cells["Id"].Value);
+        if (_dgvInv.CurrentRow == null) return;
+        int id = Convert.ToInt32(_dgvInv.CurrentRow.Cells["Id"].Value);
         var it = Repos.GetInventario().FirstOrDefault(x => x.Id == id);
         using var f = new InventarioForm(it);
         if (f.ShowDialog() == DialogResult.OK) LoadInventario();
     }
+
     void LoadBitacora()
     {
-        var reps = Repos.GetAllRepuestos(txtFiltroBit.Text);
-        var data = reps.Select(r => new { r.OrdenId, r.Codigo, r.Nombre, Garantía = r.DiasGarantia + " días", Inicio = r.FechaInicio.ToString("dd/MM/yyyy"), Fin = r.FechaFin.ToString("dd/MM/yyyy"), Estado = r.EstadoGarantia }).ToList();
-        dgvBit.DataSource = data;
-        if (dgvBit.IsHandleCreated)
+        var reps = Repos.GetAllRepuestos(_txtFiltroBit.Text);
+        var data = reps.Select(r => new
+        {
+            r.OrdenId,
+            r.Codigo,
+            r.Nombre,
+            Garantía = r.DiasGarantia + " días",
+            Inicio = r.FechaInicio.ToString("dd/MM/yyyy"),
+            Fin = r.FechaFin.ToString("dd/MM/yyyy"),
+            Estado = r.EstadoGarantia
+        }).ToList();
+
+        _dgvBit.DataSource = data;
+
+        if (_dgvBit.IsHandleCreated)
         {
             try
             {
-                if (dgvBit.Columns["OrdenId"] != null) { dgvBit.Columns["OrdenId"]!.FillWeight = 10; dgvBit.Columns["OrdenId"]!.MinimumWidth = 65; dgvBit.Columns["OrdenId"]!.HeaderText = "Orden"; }
-                if (dgvBit.Columns["Codigo"] != null) { dgvBit.Columns["Codigo"]!.FillWeight = 14; dgvBit.Columns["Codigo"]!.MinimumWidth = 80; }
-                if (dgvBit.Columns["Nombre"] != null) { dgvBit.Columns["Nombre"]!.FillWeight = 20; dgvBit.Columns["Nombre"]!.MinimumWidth = 110; }
-                if (dgvBit.Columns["Garantía"] != null) { dgvBit.Columns["Garantía"]!.FillWeight = 13; dgvBit.Columns["Garantía"]!.MinimumWidth = 90; dgvBit.Columns["Garantía"]!.HeaderText = "Garantía"; }
-                if (dgvBit.Columns["Inicio"] != null) { dgvBit.Columns["Inicio"]!.FillWeight = 13; dgvBit.Columns["Inicio"]!.MinimumWidth = 85; }
-                if (dgvBit.Columns["Fin"] != null) { dgvBit.Columns["Fin"]!.FillWeight = 13; dgvBit.Columns["Fin"]!.MinimumWidth = 85; }
-                if (dgvBit.Columns["Estado"] != null) { dgvBit.Columns["Estado"]!.FillWeight = 17; dgvBit.Columns["Estado"]!.MinimumWidth = 130; }
-            } catch { }
+                _dgvBit.SetColumnFillWeights(
+                    ("OrdenId", 10, 65, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Codigo", 14, 80, DataGridViewContentAlignment.MiddleLeft, null),
+                    ("Nombre", 20, 110, DataGridViewContentAlignment.MiddleLeft, null),
+                    ("Garantía", 13, 90, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Inicio", 13, 85, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Fin", 13, 85, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Estado", 17, 130, DataGridViewContentAlignment.MiddleCenter, null));
+            }
+            catch { }
         }
-        foreach (DataGridViewRow row in dgvBit.Rows)
+
+        _dgvBit.DataBindingComplete -= BitacoraRowColors;
+        _dgvBit.DataBindingComplete += BitacoraRowColors;
+    }
+
+    private void BitacoraRowColors(object? sender, DataGridViewBindingCompleteEventArgs e)
+    {
+        foreach (DataGridViewRow row in _dgvBit.Rows)
         {
             var estado = row.Cells["Estado"].Value?.ToString() ?? "";
-            row.DefaultCellStyle.BackColor = estado.StartsWith("EN GARANTÍA") ? Color.FromArgb(220, 255, 220) : Color.FromArgb(255, 220, 220);
-            row.DefaultCellStyle.ForeColor = estado.StartsWith("EN GARANTÍA") ? Color.FromArgb(0, 100, 0) : Color.FromArgb(150, 0, 0);
+            var (back, fore) = ThemeExtensions.GetStateColors(estado);
+            row.DefaultCellStyle.BackColor = back;
+            row.DefaultCellStyle.ForeColor = fore;
+            row.DefaultCellStyle.SelectionBackColor = Theme.Primary;
+            row.DefaultCellStyle.SelectionForeColor = Theme.PrimaryForeground;
         }
     }
-    void LoadUsuarios() { dgvUsers.DataSource = Repos.GetUsuarios().Select(u => new { u.Id, u.Username, u.Rol }).ToList(); }
 
+    void LoadUsuarios()
+    {
+        _dgvUsers.DataSource = Repos.GetUsuarios().Select(u => new { u.Id, u.Username, u.Rol }).ToList();
+        if (_dgvUsers.IsHandleCreated)
+        {
+            try
+            {
+                _dgvUsers.SetColumnFillWeights(
+                    ("Id", 10, 60, DataGridViewContentAlignment.MiddleCenter, null),
+                    ("Username", 45, 150, DataGridViewContentAlignment.MiddleLeft, null),
+                    ("Rol", 45, 120, DataGridViewContentAlignment.MiddleCenter, null));
+            }
+            catch { }
+        }
+    }
+
+    // ===== ACCIONES =====
     void VerDetalle()
     {
-        if (dgvOrdenes.CurrentRow == null) return;
-        int id = Convert.ToInt32(dgvOrdenes.CurrentRow.Cells["Id"].Value);
+        if (_dgvOrdenes.CurrentRow == null) return;
+        int id = Convert.ToInt32(_dgvOrdenes.CurrentRow.Cells["Id"].Value);
         using var f = new DetalleOrdenForm(id);
         f.ShowDialog();
         LoadOrdenes(); LoadBitacora();
     }
+
     void CambiarEstado()
     {
-        if (dgvOrdenes.CurrentRow == null) return;
-        int id = Convert.ToInt32(dgvOrdenes.CurrentRow.Cells["Id"].Value);
-        string cur = dgvOrdenes.CurrentRow.Cells["Estado"].Value!.ToString()!;
+        if (_dgvOrdenes.CurrentRow == null) return;
+        int id = Convert.ToInt32(_dgvOrdenes.CurrentRow.Cells["Id"].Value);
+        string cur = _dgvOrdenes.CurrentRow.Cells["Estado"].Value!.ToString()!;
         using var f = new EstadoForm(id, cur);
         if (f.ShowDialog() == DialogResult.OK) LoadOrdenes();
     }
+
     void EliminarOrden()
     {
-        if (dgvOrdenes.CurrentRow == null) return;
-        int id = Convert.ToInt32(dgvOrdenes.CurrentRow.Cells["Id"].Value);
-        if (MessageBox.Show($"¿Eliminar orden #{id}? Se borrarán servicios y garantías.", "Confirmar", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
-        { Repos.DeleteOrden(id); LoadOrdenes(); LoadBitacora(); }
+        if (_dgvOrdenes.CurrentRow == null) return;
+        int id = Convert.ToInt32(_dgvOrdenes.CurrentRow.Cells["Id"].Value);
+        if (Confirm($"¿Eliminar orden #{id}? Se borrarán servicios y garantías asociadas."))
+        {
+            Repos.DeleteOrden(id);
+            LoadOrdenes(); LoadBitacora();
+        }
     }
+
     void EditarVehiculo()
     {
-        string? placa = dgvVeh.CurrentRow?.Cells["Placa"].Value?.ToString();
+        string? placa = _dgvVeh.CurrentRow?.Cells["Placa"].Value?.ToString();
         Vehiculo? v = null;
         if (placa != null) v = Repos.GetVehiculos(placa).FirstOrDefault(x => x.Placa == placa);
         using var f = new VehiculoForm(v);
         if (f.ShowDialog() == DialogResult.OK) LoadVehiculos();
     }
+
     void EditarServicio()
     {
         Servicio? s = null;
-        if (dgvServ.CurrentRow != null)
+        if (_dgvServ.CurrentRow != null)
         {
-            int id = Convert.ToInt32(dgvServ.CurrentRow.Cells["Id"].Value);
+            int id = Convert.ToInt32(_dgvServ.CurrentRow.Cells["Id"].Value);
             s = Repos.GetServicios().FirstOrDefault(x => x.Id == id);
         }
         using var f = new ServicioForm(s);
         if (f.ShowDialog() == DialogResult.OK) LoadServicios();
     }
+
     void AgregarUsuario()
     {
         using var f = new UsuarioForm(); if (f.ShowDialog() == DialogResult.OK) LoadUsuarios();
     }
+
     async Task CheckUpdatesAsync(bool silent)
     {
         try
@@ -405,24 +668,48 @@ public class MainForm : Form
                 var res = MessageBox.Show($"Nueva versión disponible: v{latest}\nActual: v{Updater.CurrentVersion}\n\nNotas:\n{notes}\n\n¿Descargar e instalar ahora?", "Hefesto - Actualización", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (res == DialogResult.Yes)
                 {
-                    var prog = new Form { Text = "Descargando actualización...", Size = new Size(400, 100), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false };
-                    var bar = new ProgressBar { Style = ProgressBarStyle.Continuous, Minimum = 0, Maximum = 100, Value = 0, Dock = DockStyle.Fill, Height = 30 };
-                    prog.Controls.Add(bar);
-                    prog.Shown += async (s, e) =>
-                    {
-                        try { await Updater.DownloadAndInstallAsync(url, latest, new Progress<int>(v => bar.Value = v)); }
-                        catch (Exception ex) { MessageBox.Show("Error descargando: " + ex.Message); prog.Close(); }
-                    };
-                    prog.ShowDialog();
+                    await DownloadAndInstallUpdate(url, latest);
                 }
             }
             else if (!silent)
             {
-                if (Updater.Repo.Contains("TU_USUARIO")) MessageBox.Show($"Actualizador no configurado.\nEdita Hefesto/Gui/Updater.cs y pon tu repo GitHub (ej. tu-usuario/hefesto).\n\nVersión actual: v{Updater.CurrentVersion}", "Actualización", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                else MessageBox.Show($"Estás al día. Versión actual: v{Updater.CurrentVersion}\nÚltima en GitHub: v{latest}", "Actualización", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (Updater.Repo.Contains("TU_USUARIO"))
+                    ShowError($"Actualizador no configurado.\nEdita Hefesto/Gui/Updater.cs y pon tu repo GitHub.\n\nVersión actual: v{Updater.CurrentVersion}");
+                else
+                    ShowInfo($"Estás al día. Versión actual: v{Updater.CurrentVersion}\nÚltima en GitHub: v{latest}");
             }
         }
-        catch (Exception ex) { if (!silent) MessageBox.Show("Error verificando actualización:\n" + ex.Message); }
+        catch (Exception ex) { if (!silent) ShowError("Error verificando actualización:\n" + ex.Message); }
+    }
+
+    private async Task DownloadAndInstallUpdate(string url, string version)
+    {
+        var progressForm = new ModernForm
+        {
+            Text = "Actualización",
+            ClientSize = new Size(440, 140),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            ControlBox = false,
+            Padding = new Padding(Theme.Space6)
+        };
+
+        var lbl = new Label { Text = $"Descargando v{version}...", Font = Theme.BodyM, ForeColor = Theme.TextPrimary, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter };
+        var bar = new ProgressBar { Style = ProgressBarStyle.Continuous, Minimum = 0, Maximum = 100, Value = 0, Dock = DockStyle.Bottom, Height = 10 };
+        bar.ForeColor = Theme.Primary;
+
+        progressForm.Controls.Add(lbl);
+        progressForm.Controls.Add(bar);
+
+        progressForm.Shown += async (s, e) =>
+        {
+            try
+            {
+                await Updater.DownloadAndInstallAsync(url, version, new Progress<int>(v => { if (bar.IsHandleCreated) bar.SafeInvoke(() => bar.Value = v); }));
+            }
+            catch (Exception ex) { ShowError("Error descargando: " + ex.Message); progressForm.Close(); }
+        };
+        progressForm.ShowDialog();
     }
 
     void CambiarDb()
@@ -437,26 +724,93 @@ public class MainForm : Form
             string toStore = sfd.FileName;
             try { var abs = Path.GetFullPath(sfd.FileName); var baseFull = Path.GetFullPath(baseDir); if (abs.StartsWith(baseFull, StringComparison.OrdinalIgnoreCase)) toStore = Path.GetRelativePath(baseFull, abs); } catch { }
             File.WriteAllText(cfg, System.Text.Json.JsonSerializer.Serialize(new { DbPath = toStore }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-            MessageBox.Show($"Base copiada a:\n{sfd.FileName}\n\nReinicie la aplicación para usar la nueva ubicación.", "Configuración", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            lblRuta.Text = "Base actual: " + Db.DbPath + "  -> Nueva: " + sfd.FileName + " (reinicie)";
+            ShowInfo($"Base copiada a:\n{sfd.FileName}\n\nReinicie la aplicación para usar la nueva ubicación.");
+            _lblRuta.Text = $"Ubicación actual: {Db.DbPath}  →  Nueva: {sfd.FileName} (reinicie)";
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message); }
+        catch (Exception ex) { ShowError(ex.Message); }
+    }
+
+    private void ToggleTheme()
+    {
+        Theme.SetTheme(!Theme.IsDark);
+        _btnThemeToggle.Text = Theme.IsDark ? "☀️" : "🌙";
+        _btnThemeToggle.ToolTipText = Theme.IsDark ? "Cambiar a modo claro (Ctrl+T)" : "Cambiar a modo oscuro (Ctrl+T)";
+        Invalidate();
     }
 }
 
-// Formularios auxiliares pequeños - tamaños aumentados para no cortar en DPI 125%
-public class EstadoForm : Form
+// ===== FORMULARIO AUXILIAR: CAMBIAR ESTADO =====
+
+public class EstadoForm : ModernForm
 {
     public EstadoForm(int id, string actual)
     {
-        Text = $"Cambiar Estado - Orden #{id}"; ClientSize = new Size(360, 210); MinimumSize = new Size(380, 240); StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; AutoScaleMode = AutoScaleMode.Dpi; BackColor = Color.White;
-        var cmb = new ComboBox { Location = new Point(20, 30), Size = new Size(320, 30), DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 10) };
-        cmb.Items.AddRange(new[] { "Abierta", "En Proceso", "Finalizada", "Entregada", "Cancelada" }); cmb.SelectedItem = actual;
-        var dtp = new DateTimePicker { Location = new Point(20, 85), Size = new Size(320, 30), Format = DateTimePickerFormat.Short, Value = DateTime.Now };
-        var lbl = new Label { Text = "Fecha entrega (si aplica):", Location = new Point(20, 65), AutoSize = true, Font = new Font("Segoe UI", 7) };
-        var btn = new Button { Text = "💾 Guardar", Location = new Point(20, 130), Size = new Size(320, 36), BackColor = Color.FromArgb(30, 60, 110), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9, FontStyle.Bold) };
-        btn.FlatAppearance.BorderSize = 0;
-        btn.Click += (s, e) => { Repos.UpdateOrdenEstado(id, cmb.SelectedItem!.ToString()!, cmb.SelectedItem!.ToString() == "Entregada" || cmb.SelectedItem!.ToString() == "Finalizada" ? dtp.Value : null); DialogResult = DialogResult.OK; };
-        Controls.AddRange(new Control[] { cmb, lbl, dtp, btn });
+        Text = $"Cambiar Estado - Orden #{id}";
+        ClientSize = new Size(420, 320);
+        MinimumSize = new Size(420, 320);
+        StartPosition = FormStartPosition.CenterParent;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false; MinimizeBox = false;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Padding = new Padding(Theme.Space6);
+        UseCustomTitleBar = false;
+
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = Theme.Background };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var lblEstado = SectionLabel("Estado");
+        var cmb = new ModernComboBox { Dock = DockStyle.Fill, Height = 44, Font = Theme.BodyL };
+        cmb.Items.AddRange(new[] { "Abierta", "En Proceso", "Finalizada", "Entregada", "Cancelada" });
+        cmb.SelectedItem = actual;
+
+        var lblFecha = SectionLabel("Fecha entrega (si aplica)");
+        var dtp = new DateTimePicker
+        {
+            Dock = DockStyle.Fill,
+            Height = 44,
+            Format = DateTimePickerFormat.Short,
+            Value = DateTime.Now,
+            Font = Theme.BodyL
+        };
+
+        layout.Controls.Add(lblEstado, 0, 0);
+        layout.Controls.Add(cmb, 0, 1);
+        layout.Controls.Add(lblFecha, 0, 2);
+        layout.Controls.Add(dtp, 0, 3);
+
+        var btn = new ModernButton
+        {
+            Text = "💾  Guardar",
+            Variant = ButtonVariant.Success,
+            Dock = DockStyle.Bottom,
+            Height = 48,
+            Font = Theme.ButtonM
+        };
+        btn.Click += (s, e) =>
+        {
+            Repos.UpdateOrdenEstado(id, cmb.SelectedItem!.ToString()!,
+                cmb.SelectedItem!.ToString() == "Entregada" || cmb.SelectedItem!.ToString() == "Finalizada"
+                    ? dtp.Value : null);
+            DialogResult = DialogResult.OK;
+        };
+
+        var root = new Panel { Dock = DockStyle.Fill };
+        root.Controls.Add(layout);
+        root.Controls.Add(btn);
+        Controls.Add(root);
     }
+
+    internal static Label SectionLabel(string text) => new()
+    {
+        Text = text,
+        Font = Theme.LabelM,
+        ForeColor = Theme.TextSecondary,
+        AutoSize = true,
+        Dock = DockStyle.Bottom,
+        Margin = new Padding(0, 0, 0, Theme.Space1)
+    };
 }
